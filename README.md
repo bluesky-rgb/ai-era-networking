@@ -2,7 +2,7 @@
 
 > 在线阅读：网站版（含全文搜索、目录导航、图表渲染）由 `tools/build_site.py` 生成，通过 GitHub Actions 自动部署到 GitHub Pages：https://bluesky-rgb.github.io/ai-era-networking/
 
-> 一套以动手实验为主线的计算机网络课程：从「一个包怎么走」出发，一路讲到几万张 GPU 的 AI 集群网络、协议原理、安全与内核、硬件与互联网结构。共 **10 个部分、55 讲 + 1 个毕业项目**，配 **70 个实验脚本**。
+> 一套以动手实验为主线的计算机网络课程：从「一个包怎么走」出发，一路讲到几万张 GPU 的 AI 集群网络、协议原理、安全与内核、硬件与互联网结构。共 **10 个部分、55 讲 + 1 个毕业项目**，配 **70 个实验脚本**和 10 份命令汇总。
 
 ## 主线
 
@@ -47,6 +47,7 @@ flowchart TB
 1. 阅读[学习指南与路线图](docs/guide.md)，准备实验环境（Python 3、Docker、Wireshark，第 9–10 讲需要一台 Linux 虚拟机）
 2. 从[第 1 讲](docs/part01-foundations/lecture-01.md)开始，每讲末尾都有「上一讲 / 下一讲」导航
 3. 实验脚本在 [`labs/`](labs/) 目录，按讲次编号；讲义里的代码与脚本内容一致
+4. 遇到不认识的缩写，查[术语表](docs/glossary.md)：79 个常用术语，每个都标了在哪一讲学
 
 ```bash
 git clone <本仓库地址>
@@ -60,10 +61,10 @@ python3 clos.py 1024 64          # 例：第 5 讲的 Spine-Leaf 设计计算器
 
 | 讲 | 主题 | 实验 |
 | --- | --- | --- |
-| 1 | [网络分层——数据包是怎么走的](docs/part01-foundations/lecture-01.md) | 命令在讲义中 |
-| 2 | [IP、路由与交换](docs/part01-foundations/lecture-02.md) | 命令在讲义中 |
-| 3 | [TCP/UDP 与拥塞控制](docs/part01-foundations/lecture-03.md) | 命令在讲义中 |
-| 4 | [DNS、HTTP、TLS](docs/part01-foundations/lecture-04.md) | 命令在讲义中 |
+| 1 | [网络分层——数据包是怎么走的](docs/part01-foundations/lecture-01.md) | Wireshark 图形界面 |
+| 2 | [IP、路由与交换](docs/part01-foundations/lecture-02.md) | [l02](labs/l02/)（命令汇总） |
+| 3 | [TCP/UDP 与拥塞控制](docs/part01-foundations/lecture-03.md) | [l03](labs/l03/)（命令汇总） |
+| 4 | [DNS、HTTP、TLS](docs/part01-foundations/lecture-04.md) | [l04](labs/l04/)（命令汇总） |
 
 ### [第二部分：数据中心网络](docs/part02-datacenter/README.md)
 
@@ -71,14 +72,14 @@ python3 clos.py 1024 64          # 例：第 5 讲的 Spine-Leaf 设计计算器
 | --- | --- | --- |
 | 5 | [Spine-Leaf 与 Clos 拓扑](docs/part02-datacenter/lecture-05.md) | [l05](labs/l05/) |
 | 6 | [ECMP 与负载均衡](docs/part02-datacenter/lecture-06.md) | [l06](labs/l06/) |
-| 7 | [VXLAN、SDN 与云网络](docs/part02-datacenter/lecture-07.md) | 命令在讲义中 |
+| 7 | [VXLAN、SDN 与云网络](docs/part02-datacenter/lecture-07.md) | [l07](labs/l07/)（命令汇总） |
 
 ### [第三部分：AI 集群网络（重点）](docs/part03-ai-cluster/README.md)
 
 | 讲 | 主题 | 实验 |
 | --- | --- | --- |
 | 8 | [集合通信与 AllReduce](docs/part03-ai-cluster/lecture-08.md) | [l08](labs/l08/) |
-| 9 | [RDMA 原理](docs/part03-ai-cluster/lecture-09.md) | 命令在讲义中 |
+| 9 | [RDMA 原理](docs/part03-ai-cluster/lecture-09.md) | [l09](labs/l09/)（命令汇总） |
 | 10 | [InfiniBand vs RoCE](docs/part03-ai-cluster/lecture-10.md) | [l10](labs/l10/) |
 | 11 | [NVLink 与机内互联](docs/part03-ai-cluster/lecture-11.md) | [l11](labs/l11/) |
 | 12 | [Ultra Ethernet、光互联与 CPO](docs/part03-ai-cluster/lecture-12.md) | [l12](labs/l12/) |
@@ -98,9 +99,9 @@ python3 clos.py 1024 64          # 例：第 5 讲的 Spine-Leaf 设计计算器
 | 16 | [内网穿透（二）——UDP 打洞与 NAT 类型](docs/part05-complex-scenarios/lecture-16.md) | [l16](labs/l16/) |
 | 17 | [VPN（一）——WireGuard 站点互联与远程接入](docs/part05-complex-scenarios/lecture-17.md) | [l17](labs/l17/) |
 | 18 | [VPN（二）——Mesh VPN、IPsec 与各类 VPN 对比](docs/part05-complex-scenarios/lecture-18.md) | [l18](labs/l18/) |
-| 19 | [策略路由与双线分流](docs/part05-complex-scenarios/lecture-19.md) | 命令在讲义中 |
+| 19 | [策略路由与双线分流](docs/part05-complex-scenarios/lecture-19.md) | [l19](labs/l19/)（命令汇总） |
 | 20 | [动态路由实战——OSPF 故障切换与 BGP 路由劫持](docs/part05-complex-scenarios/lecture-20.md) | [l20](labs/l20/) |
-| 21 | [防火墙与零信任](docs/part05-complex-scenarios/lecture-21.md) | 命令在讲义中 |
+| 21 | [防火墙与零信任](docs/part05-complex-scenarios/lecture-21.md) | [l21](labs/l21/)（命令汇总） |
 | 22 | [负载均衡与 Kubernetes 网络](docs/part05-complex-scenarios/lecture-22.md) | [l22](labs/l22/) |
 | 23 | [综合排障实战](docs/part05-complex-scenarios/lecture-23.md) | [l23](labs/l23/) |
 
@@ -109,7 +110,7 @@ python3 clos.py 1024 64          # 例：第 5 讲的 Spine-Leaf 设计计算器
 | 讲 | 主题 | 实验 |
 | --- | --- | --- |
 | 24 | [网络类型全景与局域网二层](docs/part06-network-types/lecture-24.md) | [l24](labs/l24/) |
-| 25 | [IPv6 实战](docs/part06-network-types/lecture-25.md) | 命令在讲义中 |
+| 25 | [IPv6 实战](docs/part06-network-types/lecture-25.md) | [l25](labs/l25/)（命令汇总） |
 | 26 | [无线与移动网络——Wi-Fi、4G/5G、卫星、物联网](docs/part06-network-types/lecture-26.md) | [l26](labs/l26/) |
 | 27 | [广域网与运营商网络——MPLS、SD-WAN、Anycast](docs/part06-network-types/lecture-27.md) | [l27](labs/l27/) |
 | 28 | [组播与专用网络——存储、工业、车载](docs/part06-network-types/lecture-28.md) | [l28](labs/l28/) |
@@ -118,7 +119,7 @@ python3 clos.py 1024 64          # 例：第 5 讲的 Spine-Leaf 设计计算器
 
 | 讲 | 主题 | 实验 |
 | --- | --- | --- |
-| 29 | [路由进阶——选路规则、VRF、BGP 流量调度](docs/part07-routing-probing/lecture-29.md) | 命令在讲义中 |
+| 29 | [路由进阶——选路规则、VRF、BGP 流量调度](docs/part07-routing-probing/lecture-29.md) | [l29](labs/l29/)（命令汇总） |
 | 30 | [网络探测（一）——自己写 traceroute](docs/part07-routing-probing/lecture-30.md) | [l30](labs/l30/) |
 | 31 | [网络探测（二）——主机发现与端口扫描](docs/part07-routing-probing/lecture-31.md) | [l31](labs/l31/) |
 | 32 | [网络探测（三）——测量与监控](docs/part07-routing-probing/lecture-32.md) | [l32](labs/l32/) |
@@ -139,7 +140,7 @@ python3 clos.py 1024 64          # 例：第 5 讲的 Spine-Leaf 设计计算器
 | 37 | [HTTP 演进与实时通信](docs/part08-protocols-deep-dive/lecture-37.md) | [l37](labs/l37/) |
 | 38 | [DNS 深度——解析全过程、记录类型与加密 DNS](docs/part08-protocols-deep-dive/lecture-38.md) | [l38](labs/l38/) |
 | 39 | [时间同步 NTP 与 PTP](docs/part08-protocols-deep-dive/lecture-39.md) | [l39](labs/l39/) |
-| 40 | [SSH——加密登录、端口转发与跳板](docs/part08-protocols-deep-dive/lecture-40.md) | 命令在讲义中 |
+| 40 | [SSH——加密登录、端口转发与跳板](docs/part08-protocols-deep-dive/lecture-40.md) | [l40](labs/l40/)（命令汇总） |
 | 41 | [MQTT——物联网的发布 / 订阅](docs/part08-protocols-deep-dive/lecture-41.md) | [l41](labs/l41/) |
 | 42 | [邮件（SMTP / IMAP）与网络电话（SIP）](docs/part08-protocols-deep-dive/lecture-42.md) | [l42](labs/l42/) |
 
@@ -185,6 +186,8 @@ docs/guide.md        学习指南、实验环境、实验总览与系列路线�
 docs/partNN-*/       各部分讲义，每部分一个 README 和若干 lecture-NN.md
 docs/extra-streaming/扩展讲（第 33 讲）
 docs/capstone.md     毕业项目
+docs/glossary.md     术语表
+tools/               网站生成器（build_site.py）与辅助脚本
 labs/lNN/            第 NN 讲的实验脚本
 labs/capstone/       毕业项目计算器
 ```

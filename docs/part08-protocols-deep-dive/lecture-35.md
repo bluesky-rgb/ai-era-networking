@@ -122,7 +122,7 @@ kill %1
 
 我在本机跑过这四种情况，都得到了预期结果，使用的是 TLSv1.3 和 TLS\_AES\_256\_GCM\_SHA384。有一个很有意思的现象：双向 TLS 不带证书时，客户端先打印了「连接成功」，读数据时才收到「certificate required」的拒绝。这是因为 TLS 1.3 里客户端证书是在客户端认为握手完成之后才被服务器检查的。
 
-**第五步：制造三种错误**。分别试一下并记下报错：① 用 `python3 tls_client.py <本机局域网 IP>` 访问（名字不匹配）；② 把客户端里的 `cafile` 删掉改成只信任系统 CA（不信任的签发者）；③ 把 `tls_server.py 里的 server.crt/server.key 换成 client.crt/client.key（证书用途不符：它只被授权用于客户端认证`）。再用真实网站看一次完整证书链：`openssl s_client -connect www.example.com:443 -servername www.example.com -showcerts </dev/null`。
+**第五步：制造三种错误**。分别试一下并记下报错：① 用 `python3 tls_client.py <本机局域网 IP>` 访问（名字不匹配）；② 把客户端里的 `cafile` 删掉改成只信任系统 CA（不信任的签发者）；③ 把 `tls_server.py` 里的 `server.crt`/`server.key` 换成 `client.crt`/`client.key`（证书用途不符：它只被授权用于客户端认证）。再用真实网站看一次完整证书链：`openssl s_client -connect www.example.com:443 -servername www.example.com -showcerts </dev/null`。
 
 **完成标准**
 

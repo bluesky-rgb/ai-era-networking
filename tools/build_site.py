@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
 """把仓库里的讲义和实验脚本生成一个静态网站（输出到 _site/），用于 GitHub Pages。
-用法：pip install markdown && python3 tools/build_site.py
+用法：pip install markdown-it-py && python3 tools/build_site.py
+（用 markdown-it：它遵循 CommonMark，渲染结果和 GitHub 一致）
 """
-import html, json, os, re, shutil, glob
-import markdown
+import hashlib, html, json, os, re, shutil
+import sys
+from markdown_it import MarkdownIt
+
+MD = MarkdownIt("commonmark", {"html": True}).enable("table")
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "_site")
 SITE_TITLE = "AI 时代网络学习系列"
 REPO = "https://github.com/bluesky-rgb/ai-era-networking"
+TOTAL = 55
 
 PARTS = [  # 目录名, 显示名, 讲次
     ("part01-foundations", "第一部分 网络基础", range(1, 5)),
@@ -30,23 +35,36 @@ def title_of(md):
     m = re.search(r"^# (.+)$", md, re.M)
     return m.group(1).strip() if m else ""
 
-LECT = {}   # n -> (part_dir, title)
-for d, _, ns in PARTS:
+LECT = {}   # n -> (part_dir, part_name, title, short_title)
+for d, name, ns in PARTS:
     for n in ns:
-        LECT[n] = (d, title_of(read(f"docs/{d}/lecture-{n:02d}.md")))
+        t = title_of(read(f"docs/{d}/lecture-{n:02d}.md"))
+        LECT[n] = (d, name, t, t.split("：", 1)[-1])
+
+def slug(text):
+    return "s-" + hashlib.md5(text.encode()).hexdigest()[:8]
+
+def strip_footer(md):
+    """去掉 Markdown 末尾的「上一讲 / 下一讲」导航，网站用自己的导航卡片代替。"""
+    return re.sub(r"\n---\n\n[^\n]*返回目录[^\n]*\n*$", "\n", md)
 
 def md_to_html(md):
-    body = markdown.markdown(md, extensions=["tables", "fenced_code", "toc", "sane_lists"],
-                             extension_configs={"toc": {"slugify": lambda v, s: "h-" + str(abs(hash(v)) % 10**8)}})
+    body = MD.render(md)
+    seen = {}
+    def hid(m):
+        text = re.sub("<.*?>", "", m.group(2)); i = slug(text)
+        seen[i] = seen.get(i, 0) + 1
+        if seen[i] > 1: i += f"-{seen[i]}"
+        return f'<h{m.group(1)} id="{i}">{m.group(2)}</h{m.group(1)}>'
+    body = re.sub(r"<h([2-4])>(.*?)</h\1>", hid, body)
     body = re.sub(r'<pre><code class="language-mermaid">(.*?)</code></pre>',
                   lambda m: f'<pre class="mermaid">{m.group(1)}</pre>', body, flags=re.S)
-    body = body.replace("<li>[ ] ", '<li class="task"><input type="checkbox" disabled> ')
-    body = body.replace("<li>[x] ", '<li class="task"><input type="checkbox" checked disabled> ')
-    body = re.sub(r'<pre><code class="language-(\w+)">', r'<div class="code"><button class="copy" type="button">复制</button><pre><code class="language-\1">', body)
-    body = re.sub(r'<pre><code>', r'<div class="code"><button class="copy" type="button">复制</button><pre><code>', body)
+    body = body.replace("<li>[ ] ", '<li class="task"><input type="checkbox" aria-label="完成"> ')
+    body = body.replace("<li>[x] ", '<li class="task"><input type="checkbox" checked aria-label="完成"> ')
+    body = re.sub(r'<pre><code( class="language-[\w-]+")?>',
+                  lambda m: f'<div class="code"><button class="copy" type="button">复制</button><pre><code{m.group(1) or ""}>', body)
     body = body.replace("</code></pre>", "</code></pre></div>")
     body = body.replace("<table>", '<div class="scroll"><table>').replace("</table>", "</table></div>")
-    # .md 链接 → .html；README → index
     def fix(m):
         href = m.group(1)
         if href.startswith(("http", "#", "mailto")): return m.group(0)
@@ -56,41 +74,65 @@ def md_to_html(md):
         return f'href="{href}"'
     return re.sub(r'href="([^"]+)"', fix, body)
 
+def enhance_lecture(body):
+    """讲义页面的可读性处理：目标/问题做成提示框，参考答案折叠，生成本讲目录。"""
+    body = re.sub(r"<p><strong>实践目标：?(.*?)</strong>(.*?)</p>",
+                  r'<div class="callout goal"><div class="label">本讲目标</div><p>\1\2</p></div>', body, count=1, flags=re.S)
+    body = re.sub(r"<p><strong>核心问题：?(.*?)</strong>(.*?)</p>",
+                  r'<div class="callout question"><div class="label">核心问题</div><p><strong>\1</strong>\2</p></div>', body, count=1, flags=re.S)
+    # 参考答案：从「参考答案」段落一直到下一个标题或分隔线
+    body = re.sub(r"<p><strong>参考答案</strong>(.*?)</p>(.*?)(?=<h[1-3]|<hr|$)",
+                  lambda m: f'<details class="answer"><summary>查看参考答案{html.escape(re.sub("<.*?>", "", m.group(1)))}</summary>{m.group(2)}</details>',
+                  body, count=1, flags=re.S)
+    toc = re.findall(r'<h3 id="([^"]+)">(.*?)</h3>', body)
+    return body, toc
+
 def text_of(md):
     t = re.sub(r"```.*?```", " ", md, flags=re.S)
     t = re.sub(r"[#*`|>\[\]()_-]+", " ", t)
     return re.sub(r"\s+", " ", t)
 
+def minutes(md):
+    chars = len(re.sub(r"```.*?```", "", md, flags=re.S))
+    return max(3, round(chars / 450))   # 中文阅读约每分钟 450 字，代码不计
+
 def sidebar(prefix, current):
-    out = [f'<a class="home" href="{prefix}index.html">首页与主线</a>',
-           f'<a href="{prefix}docs/guide.html"{" aria-current=page" if current=="guide" else ""}>学习指南与路线图</a>']
+    def a(href, label, key, cls=""):
+        cur = " aria-current=page" if current == key else ""
+        return f'<a class="{cls}" href="{prefix}{href}"{cur}>{label}</a>'
+    out = [a("index.html", "首页与主线", "home", "top-link"),
+           a("docs/guide.html", "学习指南与路线图", "guide", "top-link"),
+           a("docs/glossary.html", "术语表", "glossary", "top-link")]
     for d, name, ns in PARTS:
         open_ = " open" if any(current == n for n in ns) or current == d else ""
-        items = "".join(f'<a href="{prefix}docs/{d}/lecture-{n:02d}.html"{" aria-current=page" if current==n else ""}>'
-                        f'<span class="n">{n}</span>{html.escape(LECT[n][1].split("：",1)[-1])}</a>' for n in ns)
-        out.append(f'<details{open_}><summary>{name}</summary><a class="part" href="{prefix}docs/{d}/index.html">本部分概览</a>{items}</details>')
-    out.append(f'<a href="{prefix}docs/capstone.html"{" aria-current=page" if current=="capstone" else ""}>毕业项目</a>')
-    out.append(f'<a href="{prefix}labs/index.html"{" aria-current=page" if current=="labs" else ""}>实验脚本</a>')
+        items = "".join(f'<a class="lec" data-n="{n}" href="{prefix}docs/{d}/lecture-{n:02d}.html"{" aria-current=page" if current == n else ""}>'
+                        f'<span class="n">{n}</span><span class="t">{html.escape(LECT[n][3])}</span></a>' for n in ns)
+        done = f'<span class="pc" data-part="{",".join(map(str, ns))}"></span>'
+        out.append(f'<details{open_}><summary>{name}{done}</summary>'
+                   f'<a class="part" href="{prefix}docs/{d}/index.html"{" aria-current=page" if current == d else ""}>本部分概览</a>{items}</details>')
+    out.append(a("docs/capstone.html", "毕业项目", "capstone", "top-link"))
+    out.append(a("labs/index.html", "实验脚本", "labs", "top-link"))
     return "\n".join(out)
 
-CSS = open(os.path.join(ROOT, "tools", "site.css"), encoding="utf-8").read()
-JS = open(os.path.join(ROOT, "tools", "site.js"), encoding="utf-8").read()
+CSS = read("tools/site.css")
+JS = read("tools/site.js")
 
-def page(path, title, body, current, extra_class=""):
-    depth = path.count("/")
-    prefix = "../" * depth
+def page(path, title, body, current, extra_class="", rail=""):
+    prefix = "../" * path.count("/")
     doc = f"""<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{html.escape(title)} · {SITE_TITLE}</title>
 <link rel="stylesheet" href="{prefix}assets/site.css">
 </head><body class="{extra_class}" data-prefix="{prefix}">
-<header class="top"><button class="menu" type="button" aria-label="打开目录">目录</button>
+<div class="readbar" aria-hidden="true"></div>
+<header class="top"><button class="menu" type="button" aria-label="打开目录">☰</button>
 <a class="brand" href="{prefix}index.html">{SITE_TITLE}</a>
-<div class="search"><input id="q" type="search" placeholder="搜索全部讲义，例如 RDMA、BGP、光模块" autocomplete="off"><div id="results" hidden></div></div>
+<div class="search"><input id="q" type="search" placeholder="搜索讲义：RDMA、BGP、光模块…" autocomplete="off" aria-label="搜索"><div id="results" hidden></div></div>
 <a class="gh" href="{REPO}">GitHub</a></header>
 <div class="wrap"><nav class="side" aria-label="课程目录">{sidebar(prefix, current)}</nav>
-<main class="content">{body}</main></div>
+<main class="content">{body}</main>{rail}</div>
+<button class="totop" type="button" aria-label="回到顶部" hidden>↑</button>
 <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
 <script src="{prefix}assets/site.js"></script>
 </body></html>"""
@@ -98,49 +140,80 @@ def page(path, title, body, current, extra_class=""):
     os.makedirs(os.path.dirname(full), exist_ok=True)
     open(full, "w", encoding="utf-8").write(doc)
 
+def lecture_page(d, name, n):
+    md = strip_footer(read(f"docs/{d}/lecture-{n:02d}.md"))
+    body, toc = enhance_lecture(md_to_html(md))
+    h1_end = body.index("</h1>") + 5
+    meta = (f'<div class="meta"><a href="index.html">{name}</a><span>第 {n} 讲 / 共 {TOTAL} 讲</span>'
+            f'<span>阅读约 {minutes(md)} 分钟</span></div>')
+    toc_html = "".join(f'<a href="#{i}">{re.sub("<.*?>", "", t)}</a>' for i, t in toc)
+    inline_toc = f'<details class="toc-inline"><summary>本讲目录</summary>{toc_html}</details>' if toc else ""
+    body = meta + body[:h1_end] + inline_toc + body[h1_end:]
+    def card(k, label):
+        if k not in LECT: return '<span></span>'
+        dd = LECT[k][0]
+        return (f'<a class="card {"prev" if k < n else "next"}" href="../{dd}/lecture-{k:02d}.html">'
+                f'<small>{label}</small>第 {k} 讲 · {html.escape(LECT[k][3])}</a>')
+    last = card(n + 1, "下一讲") if n < TOTAL else '<a class="card next" href="../capstone.html"><small>下一步</small>毕业项目</a>'
+    body += (f'<div class="finish"><button class="done-btn" type="button" data-n="{n}">标记本讲已完成</button>'
+             f'<span class="done-hint">进度只保存在你当前的浏览器里</span></div>'
+             f'<nav class="pager">{card(n - 1, "上一讲")}{last}</nav>')
+    rail = f'<aside class="rail"><div class="rail-in"><b>本讲目录</b>{toc_html}</div></aside>' if toc else ""
+    page(f"docs/{d}/lecture-{n:02d}.html", LECT[n][2], body, n, "lecture", rail)
+    return md
+
+# ---------- 生成 ----------
 shutil.rmtree(OUT, ignore_errors=True)
 os.makedirs(os.path.join(OUT, "assets"))
-open(os.path.join(OUT, "assets", "site.css"), "w").write(CSS)
-open(os.path.join(OUT, "assets", "site.js"), "w").write(JS)
+open(os.path.join(OUT, "assets", "site.css"), "w", encoding="utf-8").write(CSS)
+open(os.path.join(OUT, "assets", "site.js"), "w", encoding="utf-8").write(JS)
 open(os.path.join(OUT, ".nojekyll"), "w").write("")
 index = []
 
-# 讲义
 for d, name, ns in PARTS:
-    md = read(f"docs/{d}/README.md")
+    md = strip_footer(read(f"docs/{d}/README.md"))
     page(f"docs/{d}/index.html", name, md_to_html(md), d)
     for n in ns:
-        md = read(f"docs/{d}/lecture-{n:02d}.md")
-        page(f"docs/{d}/lecture-{n:02d}.html", LECT[n][1], md_to_html(md), n)
-        index.append({"t": LECT[n][1], "u": f"docs/{d}/lecture-{n:02d}.html", "p": name, "x": text_of(md)})
-for f, cur, t in (("guide", "guide", "学习指南与路线图"), ("capstone", "capstone", "毕业项目")):
-    md = read(f"docs/{f}.md")
-    page(f"docs/{f}.html", t, md_to_html(md), cur)
+        md = lecture_page(d, name, n)
+        index.append({"t": LECT[n][2], "u": f"docs/{d}/lecture-{n:02d}.html", "p": name, "x": text_of(md)})
+for f, cur, t in (("guide", "guide", "学习指南与路线图"), ("capstone", "capstone", "毕业项目"), ("glossary", "glossary", "术语表")):
+    md = strip_footer(read(f"docs/{f}.md"))
+    page(f"docs/{f}.html", t, md_to_html(md), cur, f)
     index.append({"t": t, "u": f"docs/{f}.html", "p": "", "x": text_of(md)})
 
 # 实验脚本：每讲一页，直接展示源码
-lab_dirs = sorted(d for d in os.listdir(os.path.join(ROOT, "labs")) if os.path.isdir(os.path.join(ROOT, "labs", d)))
+lab_dirs = sorted(x for x in os.listdir(os.path.join(ROOT, "labs")) if os.path.isdir(os.path.join(ROOT, "labs", x)))
+n_files = 0
 for d in lab_dirs:
     files = sorted(os.listdir(os.path.join(ROOT, "labs", d)))
+    n_files += len(files)
     n = int(d[1:]) if d[1:].isdigit() else None
-    head = (f'<h1>第 {n} 讲的实验脚本</h1><p>讲义：<a href="../../docs/{LECT[n][0]}/lecture-{n:02d}.html">{html.escape(LECT[n][1])}</a></p>'
-            if n else '<h1>毕业项目计算器</h1><p>讲义：<a href="../../docs/capstone.html">毕业项目</a></p>')
-    parts = [head, '<p class="files">' + " · ".join(f'<a href="#{html.escape(f)}">{html.escape(f)}</a>' for f in files) + "</p>"]
-    for f in files:
+    head = (f'<div class="meta"><a href="../index.html">实验脚本</a></div><h1>第 {n} 讲的实验脚本</h1>'
+            f'<p>讲义：<a href="../../docs/{LECT[n][0]}/lecture-{n:02d}.html">{html.escape(LECT[n][2])}</a></p>'
+            if n else '<div class="meta"><a href="../index.html">实验脚本</a></div><h1>毕业项目计算器</h1><p>讲义：<a href="../../docs/capstone.html">毕业项目</a></p>')
+    parts = [head, '<p class="files">' + " · ".join(f'<a href="#f-{i}">{html.escape(f)}</a>' for i, f in enumerate(files)) + "</p>"]
+    for i, f in enumerate(files):
         src = open(os.path.join(ROOT, "labs", d, f), encoding="utf-8").read()
-        parts.append(f'<h2 id="{html.escape(f)}">{html.escape(f)}</h2><p><a href="{REPO}/blob/main/labs/{d}/{f}">在 GitHub 查看或下载</a></p>'
+        parts.append(f'<h2 id="f-{i}">{html.escape(f)}</h2><p class="small"><a href="{REPO}/blob/main/labs/{d}/{f}">在 GitHub 查看或下载</a></p>'
                      f'<div class="code"><button class="copy" type="button">复制</button><pre><code>{html.escape(src)}</code></pre></div>')
     page(f"labs/{d}/index.html", f"实验脚本 {d}", "".join(parts), "labs")
-page("labs/index.html", "实验脚本", md_to_html(read("labs/README.md")), "labs")
+page("labs/index.html", "实验脚本", md_to_html(strip_footer(read("labs/README.md"))), "labs")
 
-# 首页：README 正文 + 统计
+# 首页
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+from glossary_terms import TERMS
+N_TERMS = len(TERMS)
 readme = read("README.md")
-stats = (f'<div class="stats"><div><b>10</b><span>个部分</span></div><div><b>55</b><span>讲</span></div>'
-         f'<div><b>{sum(len(os.listdir(os.path.join(ROOT,"labs",d))) for d in lab_dirs)}</b><span>个实验脚本</span></div>'
-         f'<div><b>1</b><span>个毕业项目</span></div></div>')
-home = md_to_html(readme)
-home = home.replace("</h1>", "</h1>" + stats, 1)
+readme = re.sub(r"\n> 在线阅读：[^\n]*\n", "\n", readme)   # 网站上不需要指向自己的说明
+stats = (f'<div class="stats"><div><b>10</b><span>个部分</span></div><div><b>{TOTAL}</b><span>讲</span></div>'
+         f'<div><b>{n_files}</b><span>个实验文件</span></div><div><b>{N_TERMS}</b><span>个术语</span></div></div>'
+         f'<div class="progress-card" hidden><div class="pbar"><i></i></div><p class="ptext"></p></div>'
+         f'<div class="start"><a class="btn" href="docs/part01-foundations/lecture-01.html">从第 1 讲开始</a>'
+         f'<a class="btn ghost" href="docs/guide.html">先看学习指南</a></div>')
+home = md_to_html(readme).replace("</h1>", "</h1>" + stats, 1)
 page("index.html", "首页", home, "home", "home")
 
+lect_index = {n: {"t": LECT[n][3], "u": f"docs/{LECT[n][0]}/lecture-{n:02d}.html"} for n in LECT}
 open(os.path.join(OUT, "search.json"), "w", encoding="utf-8").write(json.dumps(index, ensure_ascii=False))
-print("生成页面：", sum(len(fs) for _, _, fs in os.walk(OUT)), "个文件 →", OUT)
+open(os.path.join(OUT, "lectures.json"), "w", encoding="utf-8").write(json.dumps(lect_index, ensure_ascii=False))
+print("生成文件：", sum(len(fs) for _, _, fs in os.walk(OUT)), "个 →", OUT)
