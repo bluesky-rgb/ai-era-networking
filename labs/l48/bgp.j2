@@ -1,0 +1,26 @@
+! 由 netauto.py 根据 fabric.yaml 生成，请勿手工修改
+hostname {{ d.name }}
+!
+interface lo
+ ip address {{ d.loopback }}/32
+{% for l in d.links %}
+interface {{ l.ifname }}
+ description to-{{ l.peer }}
+ ip address {{ l.local_ip }}/31
+{% endfor %}
+!
+router bgp {{ d.asn }}
+ bgp router-id {{ d.loopback }}
+ bgp bestpath as-path multipath-relax
+{% for l in d.links %}
+ neighbor {{ l.peer_ip }} remote-as {{ l.peer_asn }}
+ neighbor {{ l.peer_ip }} description {{ l.peer }}
+{% endfor %}
+ address-family ipv4 unicast
+  network {{ d.loopback }}/32
+{% if d.servers %}
+  network {{ d.servers }}
+{% endif %}
+  maximum-paths 8
+ exit-address-family
+!
