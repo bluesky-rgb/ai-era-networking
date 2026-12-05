@@ -1,5 +1,7 @@
 # AI 时代网络学习系列
 
+> 在线阅读：网站版（含全文搜索、目录导航、图表渲染）由 `tools/build_site.py` 生成，通过 GitHub Actions 自动部署到 GitHub Pages：https://bluesky-rgb.github.io/ai-era-networking/
+
 > 一套以动手实验为主线的计算机网络课程：从「一个包怎么走」出发，一路讲到几万张 GPU 的 AI 集群网络、协议原理、安全与内核、硬件与互联网结构。共 **10 个部分、55 讲 + 1 个毕业项目**，配 **70 个实验脚本**。
 
 ## 主线
