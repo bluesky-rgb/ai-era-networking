@@ -41,6 +41,21 @@ for d, name, ns in PARTS:
         t = title_of(read(f"docs/{d}/lecture-{n:02d}.md"))
         LECT[n] = (d, name, t, t.split("：", 1)[-1])
 
+# 互动实验：名字, 所在讲次, 标题, 一句话说明（实现见 tools/sims.js）
+SIMS = [
+    ("encap", [1], "数据包的封装之旅", "一步一步看一个网页请求怎样被层层包装，在交换机和路由器那里被读取、改写，最后在服务器上被拆开。"),
+    ("lpm", [2], "路由器怎样查路由表", "输入一个目的 IP，看路由器怎样把它和路由表的每一条逐位比较，再选出前缀最长的那条。"),
+    ("cwnd", [3, 34], "拥塞窗口的三种性格：Reno、CUBIC、BBR", "同一条链路上对比三种拥塞控制算法。调整管道容量、缓存大小和随机丢包率，看谁能把带宽用满。"),
+    ("ecmp", [6], "ECMP 哈希冲突", "几条大流按哈希分到多条等价路径上。看看运气不好时流撞在一起，整体带宽会损失多少。"),
+    ("ring", [8], "Ring AllReduce 分步演示", "看每张 GPU 怎样只和邻居通信，就让所有人都拿到梯度总和，以及为什么规模变大时它几乎不变慢。"),
+    ("incast", [10], "多打一拥塞：丢包、PFC 还是 ECN", "多个发送方同时发给一个接收方。切换三种处理方式，看队列、丢包，以及和这件事无关的「无辜流量」会怎样。"),
+    ("hol", [36], "队头阻塞：TCP 对比 QUIC", "4 个文件在同一条连接上传输，丢一个包会怎样？上面是 TCP，下面是 QUIC，同时播放对比。"),
+]
+
+def sim_block(key, title, intro, link=""):
+    return (f'<div class="sim-wrap"><span class="sim-tag">互动实验</span>'
+            f'<p class="sim-intro">{intro}{link}</p><div class="sim" data-sim="{key}"></div></div>')
+
 def slug(text):
     return "s-" + hashlib.md5(text.encode()).hexdigest()[:8]
 
@@ -102,6 +117,7 @@ def sidebar(prefix, current):
         return f'<a class="{cls}" href="{prefix}{href}"{cur}>{label}</a>'
     out = [a("index.html", "首页与主线", "home", "top-link"),
            a("docs/guide.html", "学习指南与路线图", "guide", "top-link"),
+           a("sims/index.html", "互动实验", "sims", "top-link"),
            a("docs/glossary.html", "术语表", "glossary", "top-link")]
     for d, name, ns in PARTS:
         open_ = " open" if any(current == n for n in ns) or current == d else ""
@@ -135,6 +151,7 @@ def page(path, title, body, current, extra_class="", rail=""):
 <button class="totop" type="button" aria-label="回到顶部" hidden>↑</button>
 <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
 <script src="{prefix}assets/site.js"></script>
+<script src="{prefix}assets/sims.js" defer></script>
 </body></html>"""
     full = os.path.join(OUT, path)
     os.makedirs(os.path.dirname(full), exist_ok=True)
@@ -142,7 +159,13 @@ def page(path, title, body, current, extra_class="", rail=""):
 
 def lecture_page(d, name, n):
     md = strip_footer(read(f"docs/{d}/lecture-{n:02d}.md"))
-    body, toc = enhance_lecture(md_to_html(md))
+    html_ = md_to_html(md)
+    for key, ns, t, intro in SIMS:
+        if n in ns:
+            block = f'<h3 id="sim-{key}">互动实验：{t}</h3>' + sim_block(key, t, intro + "先在这里看清机制，再做下面的动手实践。")
+            m = re.search(r'<h3 id="[^"]+">动手实践</h3>', html_)
+            html_ = html_[:m.start()] + block + html_[m.start():] if m else html_ + block
+    body, toc = enhance_lecture(html_)
     h1_end = body.index("</h1>") + 5
     meta = (f'<div class="meta"><a href="index.html">{name}</a><span>第 {n} 讲 / 共 {TOTAL} 讲</span>'
             f'<span>阅读约 {minutes(md)} 分钟</span></div>')
@@ -167,6 +190,7 @@ shutil.rmtree(OUT, ignore_errors=True)
 os.makedirs(os.path.join(OUT, "assets"))
 open(os.path.join(OUT, "assets", "site.css"), "w", encoding="utf-8").write(CSS)
 open(os.path.join(OUT, "assets", "site.js"), "w", encoding="utf-8").write(JS)
+open(os.path.join(OUT, "assets", "sims.js"), "w", encoding="utf-8").write(read("tools/sims.js"))
 open(os.path.join(OUT, ".nojekyll"), "w").write("")
 index = []
 
@@ -180,6 +204,15 @@ for f, cur, t in (("guide", "guide", "学习指南与路线图"), ("capstone", "
     md = strip_footer(read(f"docs/{f}.md"))
     page(f"docs/{f}.html", t, md_to_html(md), cur, f)
     index.append({"t": t, "u": f"docs/{f}.html", "p": "", "x": text_of(md)})
+
+# 互动实验总览
+parts_ = ['<h1>互动实验</h1><p>把讲义里最核心的几个机制做成了可以直接在网页上操作的实验：拖动滑块、点按钮，就能看到包怎么走、队列怎么涨、带宽怎么被浪费。手机上也能玩。每个实验也嵌在对应讲义的「动手实践」之前。</p>',
+          '<div class="sim-index">' + "".join(f'<a href="#sim-{k}"><b>{t}</b><span>第 {"、".join(map(str, ns))} 讲</span></a>' for k, ns, t, _ in SIMS) + '</div>']
+for key, ns, t, intro in SIMS:
+    links = "、".join(f'<a href="../docs/{LECT[n][0]}/lecture-{n:02d}.html">第 {n} 讲</a>' for n in ns)
+    parts_.append(f'<h2 id="sim-{key}">{t}</h2>' + sim_block(key, t, intro, f"　原理见{links}。"))
+page("sims/index.html", "互动实验", "".join(parts_), "sims")
+index.append({"t": "互动实验", "u": "sims/index.html", "p": "", "x": " ".join(t + " " + i for _, _, t, i in SIMS)})
 
 # 实验脚本：每讲一页，直接展示源码
 lab_dirs = sorted(x for x in os.listdir(os.path.join(ROOT, "labs")) if os.path.isdir(os.path.join(ROOT, "labs", x)))
@@ -209,7 +242,8 @@ stats = (f'<div class="stats"><div><b>10</b><span>个部分</span></div><div><b>
          f'<div><b>{n_files}</b><span>个实验文件</span></div><div><b>{N_TERMS}</b><span>个术语</span></div></div>'
          f'<div class="progress-card" hidden><div class="pbar"><i></i></div><p class="ptext"></p></div>'
          f'<div class="start"><a class="btn" href="docs/part01-foundations/lecture-01.html">从第 1 讲开始</a>'
-         f'<a class="btn ghost" href="docs/guide.html">先看学习指南</a></div>')
+         f'<a class="btn ghost" href="sims/index.html">玩互动实验</a>'
+         f'<a class="btn ghost" href="docs/guide.html">学习指南</a></div>')
 home = md_to_html(readme).replace("</h1>", "</h1>" + stats, 1)
 page("index.html", "首页", home, "home", "home")
 

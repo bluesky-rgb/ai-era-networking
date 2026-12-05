@@ -47,7 +47,8 @@ flowchart TB
 1. 阅读[学习指南与路线图](docs/guide.md)，准备实验环境（Python 3、Docker、Wireshark，第 9–10 讲需要一台 Linux 虚拟机）
 2. 从[第 1 讲](docs/part01-foundations/lecture-01.md)开始，每讲末尾都有「上一讲 / 下一讲」导航
 3. 实验脚本在 [`labs/`](labs/) 目录，按讲次编号；讲义里的代码与脚本内容一致
-4. 遇到不认识的缩写，查[术语表](docs/glossary.md)：79 个常用术语，每个都标了在哪一讲学
+4. 网站版有 7 个可视化互动实验（封装、路由查表、拥塞控制、ECMP、Ring AllReduce、Incast/PFC/ECN、队头阻塞），拖滑块就能看到机制如何运作，代码在 `tools/sims.js`
+5. 遇到不认识的缩写，查[术语表](docs/glossary.md)：79 个常用术语，每个都标了在哪一讲学
 
 ```bash
 git clone <本仓库地址>
